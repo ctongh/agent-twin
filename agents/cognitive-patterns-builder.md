@@ -1,7 +1,7 @@
 ---
 name: cognitive-patterns-builder
 description: Phase 2 builder — extracts how the subject thinks (lexical fields, metaphors, question style, argument shape, emotional-rational oscillation, metacognition) from the raw conversation. No meta-critic audit; subject sanity-checks directly. Dispatched by /run_pipeline once after Phase 1 has produced its synthesis.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read, Write, Bash
 ---
 

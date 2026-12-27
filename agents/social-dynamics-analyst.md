@@ -1,7 +1,7 @@
 ---
 name: social-dynamics-analyst
 description: Phase 1 analyst — power relations, status consciousness, and organizational positioning. Reads an annotated conversation log; produces Core Findings, Power-Relations Map, Blind Spots. Dispatched by /run_pipeline as one of four parallel analysts.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read
 ---
 

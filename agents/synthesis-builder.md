@@ -1,7 +1,7 @@
 ---
 name: synthesis-builder
 description: Phase 1 cross-frame synthesizer. Reads the four analyst reports and meta-critic's audit; produces synthesis.md (high-consistency findings, real divergences, composite portrait, Phase 3/4 seeds, pipeline caveats). Dispatched by the /run_pipeline skill after the meta-critic audit accepts (or escalates).
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read, Write
 ---
 

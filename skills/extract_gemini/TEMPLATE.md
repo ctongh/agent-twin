@@ -57,7 +57,9 @@ To check that a pair of files conforms to this spec:
 
 The same format is used downstream by:
 - `agents/affect-analyst.md` and other analysts (read `annotated.txt`)
-- `agents/orchestrator.md` (passes path to analysts)
+- `skills/run_pipeline/SKILL.md` (passes the path to the analysts; generates `annotated.txt` when a capture lacks one)
 - `agents/meta-critic.md` (cross-references back to source data via turn IDs)
+
+`scripts/twin.py` and `scripts/agent_twin_lib.py` read `conversation.json` (turn counts, queue).
 
 Any change to this format requires synchronized updates across the agent prompts and a re-run of `validate_pipeline`.

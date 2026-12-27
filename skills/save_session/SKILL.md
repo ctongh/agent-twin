@@ -49,45 +49,41 @@ If the directory already exists, that is expected (this is an overwrite). Do not
 
 The Python preflight is already done in Step 0 — reuse the interpreter (`python3` / `python` / `py`) that succeeded there.
 
-The project ships a ready-to-use extraction script at `scripts/autosave_session.py`. Run it with the Claude Code session UUID piped in as JSON, using the `<PYTHON>` interpreter recorded in Step 0:
+The project ships a ready-to-use extraction script. Run it **by its plugin path** (the shell's working directory is the user's project, not the plugin, so a relative `scripts/...` path does not resolve), with the Claude Code session UUID piped in as JSON:
 
 ```bash
-echo '{"session_id": "<CC_SESSION_UUID>"}' | <PYTHON> scripts/autosave_session.py
+echo '{"session_id": "<CC_SESSION_UUID>"}' | <PYTHON> "${CLAUDE_PLUGIN_ROOT}/scripts/autosave_session.py"
 ```
 
-`<CC_SESSION_UUID>` is the **Claude Code session UUID** — the filename stem of the active `~/.claude/projects/<encoded-project-path>/<UUID>.jsonl` transcript. **It is NOT the `<save-session-id>` (`YYYY-MM-DD_<prefix>`) derived in Step 1.** The script greps for the JSONL by this UUID; passing the save-session-id here will fail to locate any transcript.
+`<CC_SESSION_UUID>` is the **Claude Code session UUID** — the filename stem of the active `~/.claude/projects/<encoded-project-path>/<UUID>.jsonl` transcript. **It is NOT the `<save-session-id>` (`YYYY-MM-DD_<prefix>`) derived in Step 1.** The script looks the JSONL up by this UUID; passing the save-session-id will fail to locate any transcript.
 
-The script will:
-1. Locate the JSONL file under `~/.claude/projects/` using the Claude Code session UUID
-2. Extract user/assistant text turns (skipping tool calls and system events)
-3. Write `conversation.json` to `$HOME/.claude/agent-twin/personalized/saves/session/<save-session-id>/`
+The script does all of the mechanical work in one pass:
+1. Locates the JSONL under `~/.claude/projects/` by session UUID.
+2. Extracts human/assistant **text** turns. Tool calls, tool results, thinking blocks, subagent (sidechain) traffic and harness-injected wrappers (`<system-reminder>`, command stdout) are skipped, so one reply that used tools stays one turn.
+3. Redacts credential-shaped strings (API keys, tokens, private keys, `password=…`) to `[REDACTED:<KIND>]` before anything is written. Opt out with `{"redact_secrets": false}` in `$HOME/.claude/agent-twin/config.json`.
+4. Applies the Step 4 truncation policy and writes `conversation.json`, `session_meta.json` and (only if truncation applied) `meta.yaml` atomically into the Step 1 directory.
+5. Prints one JSON line: `{"status": "saved"|"unchanged"|..., "save_dir", "turn_count", "total_chars", "truncation_applied", "redactions"}`. Use it for Step 7.
 
 **Do not write a new script inline.** Always use `scripts/autosave_session.py`.
 
-If the script fails (Python not found, JSONL not located, etc.), report the specific error and ask the user to check that Python 3 is installed and accessible.
+If the script exits non-zero, report its `reason` field and ask the user to check that Python 3 is installed and accessible.
 
-## Step 4 — Token-aware truncation
+An explicit `/save_session` always captures. The privacy opt-outs (`AGENT_TWIN_AUTOSAVE=0`, `autosave:false` / `exclude_paths` in config.json, a `.agent-twin-ignore` file in the project) only stop the **automatic** Stop-hook capture.
 
-If the resulting conversation would be very large, prefer user content over assistant content. Apply this rule **after** building the turns list:
+## Step 4 — Token-aware truncation (performed by the script)
+
+Kept here as the specification the script implements. Preserve the user side losslessly and bound storage:
 
 - If total characters across all turns ≤ 500,000: write everything as-is
 - If total characters > 500,000:
   - keep `user` content in full (always)
   - for each turn whose `model` exceeds 2,000 chars, truncate to the first 2,000 chars and append `...[truncated]`
   - if still over 500,000 after this, repeat truncation at 1,000 chars
-  - record the truncation policy applied as a top-level metadata entry: write a sibling file `meta.yaml` with keys `total_chars`, `truncation_applied`, `truncation_threshold`
+  - record the policy in a sibling `meta.yaml` with keys `total_chars`, `truncation_applied`, `truncation_threshold`
 
-The point is to preserve the user side of the conversation losslessly (the analysts' primary signal) while bounding storage.
+## Step 5 — Decide on annotation
 
-## Step 5 — Write the standardized files
-
-Write `conversation.json` to:
-
-```
-$HOME/.claude/agent-twin/personalized/saves/session/<save-session-id>/conversation.json
-```
-
-If the session is large enough to skip annotation in this skill (it would consume considerable tokens), produce `conversation.json` only and tell the user that `annotated.txt` will be produced when they next run the analysis pipeline. If the session is small (< 100,000 chars), proceed to Step 6 and produce `annotated.txt` here.
+If the session is large (≥ 100,000 chars per the script's `total_chars`), produce `conversation.json` only and tell the user that `annotated.txt` will be produced when they next run the analysis pipeline. Otherwise proceed to Step 6.
 
 ## Step 6 — (Optional, small sessions) auto-annotate
 
@@ -100,6 +96,7 @@ Report to the user:
 - total turn count
 - total character count
 - whether truncation was applied
+- how many secrets were redacted (if any)
 - whether annotation was produced
 - path(s) to the file(s)
 

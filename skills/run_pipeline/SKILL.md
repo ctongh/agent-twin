@@ -86,6 +86,14 @@ If `$HOME/.claude/agent-twin/personalized/results/profile/behavior_brief.md` doe
 
 **Build the queue:**
 
+Preferred (deterministic, no tokens spent reading state files): if Python is available, run
+
+```bash
+<PYTHON> "${CLAUDE_PLUGIN_ROOT}/scripts/twin.py" queue --json
+```
+
+It prints the queue as a JSON array (`session_id`, `turn_count`, `queue_reason`, …) already sorted oldest first, applying exactly the table below. Use its output and skip the manual scan. If Python is not available, scan by hand:
+
 Scan every subdirectory under `$HOME/.claude/agent-twin/personalized/saves/session/` that contains a `conversation.json`. For each session, read its `session_meta.json` (for `turn_count`) and `pipeline_state.json` (for `conversation_turns_at_analysis` and `phases`).
 
 **Defensive fallback for missing `session_meta.json`:** if the meta file does not exist (e.g. a legacy capture from before the `extract_gemini` schema fix, or a partially-written session), do not error. Instead, compute `turn_count` by loading `conversation.json` and using `len(data)` (the file is a JSON array of `{order, user, model}` objects per `scripts/autosave_session.py`'s schema). Log a single one-line warning — in the user's language — that meta is missing for this session and the count was inferred. Then proceed as normal.
@@ -95,9 +103,11 @@ Apply this logic:
 | Condition | Action |
 |-----------|--------|
 | No `pipeline_state.json` exists | Add to queue — never analyzed |
-| `phases.final != "complete"` | Add to queue — was interrupted |
+| `phases.analysts != "complete"` | Add to queue — was interrupted |
 | Current `turn_count` > `conversation_turns_at_analysis` | Add to queue — has new content |
-| Current `turn_count` == `conversation_turns_at_analysis` AND `final == "complete"` | Skip — already up to date |
+| Current `turn_count` == `conversation_turns_at_analysis` AND `analysts == "complete"` | Skip — already up to date |
+
+(The per-session state file only tracks `annotated_txt` and `analysts`; `final` lives in the **global** state file. Earlier versions of this table checked a per-session `final` key that never exists, which re-queued every session on every run.)
 
 If the user specified a `session_id` explicitly, process only that session (bypass queue scan).
 
@@ -116,7 +126,7 @@ Pre-create `$HOME/.claude/agent-twin/personalized/results/profile/analyses/`, `k
 For **each session in the queue**, check if `annotated.txt` exists.
 
 - If it exists: proceed.
-- If missing: generate it by reading `conversation.json` and inserting sequential topic cluster headers (`[Cluster 01]`, `[Cluster 02]`, …) every 5–8 turns based on topic shifts. Tell the user — in their language — what you are doing and that it will continue automatically. Write to `$HOME/.claude/agent-twin/personalized/saves/session/<session_id>/annotated.txt`.
+- If missing: generate it by reading `conversation.json` and grouping turns into topic clusters (typically 5–8 turns each, split on topic shifts). Use exactly the format in `${CLAUDE_PLUGIN_ROOT}/skills/extract_gemini/TEMPLATE.md` — `### [<cluster label> | turns <first-turn>+]` headers, `[NNN] USER:` / `AI summary:` lines — because the analysts and meta-critic cite turns by that `[NNN]` id. Tell the user — in their language — what you are doing and that it will continue automatically. Write to `$HOME/.claude/agent-twin/personalized/saves/session/<session_id>/annotated.txt`.
 
 ## Step 1.6 — Pipeline state files (checkpoint / resume detail)
 
@@ -349,6 +359,14 @@ Update session state: set `analysts` → `complete`, `conversation_turns_at_anal
 
 ### Global phases (run once, after all sessions in queue are processed)
 
+**Snapshot the existing profile first.** Phases 1–4 and Final overwrite the products in `profile_dir`. If any product already exists and this is not a resume of a run that already snapshotted (global state `notes` contains `snapshot:<id>`), run:
+
+```bash
+<PYTHON> "${CLAUDE_PLUGIN_ROOT}/scripts/twin.py" snapshot --label "before run <build_timestamp>"
+```
+
+and append `snapshot:<id>` to the global state's `notes`. This is what powers `/persona_history` — the user can later see how their profile changed between runs. If Python is unavailable, skip silently; the pipeline does not depend on it.
+
 Update global state (`results/profile/pipeline_state.json`): set `phase1` → `in_progress`.
 
 Run meta-critic on `results/profile/analyses/` (the cumulative reports). Then synthesis-builder. Update global state: set `phase1` → `complete`.
@@ -443,6 +461,7 @@ Caveats:
   - [list from synthesis Pipeline Caveats, if any]
 
 Next: invoke /load_persona in a new conversation to make the profile active.
+      /persona_history diff shows what changed since the previous profile.
 ```
 
 ## Step 5 — Suggest next action

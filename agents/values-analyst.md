@@ -1,7 +1,7 @@
 ---
 name: values-analyst
 description: Phase 1 analyst — value hierarchy, decision principles, and revealed preferences. Reads an annotated conversation log; produces Core Findings, Value Hierarchy, Explicit-vs-Revealed Gaps, Blind Spots. Dispatched by /run_pipeline as one of four parallel analysts.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read
 ---
 
