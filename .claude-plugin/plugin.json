@@ -1,6 +1,6 @@
 {
   "name": "agent-twin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turn prior AI-conversation logs into a structured persona profile, then load it into future Claude Code sessions so the assistant adapts to who you actually are.",
   "author": {
     "name": "ctongh",

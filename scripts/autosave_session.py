@@ -56,6 +56,11 @@ def autosave_disabled(cwd: Optional[str], config: dict) -> Optional[str]:
         return "AGENT_TWIN_AUTOSAVE disables autosave"
     if config.get("autosave") is False:
         return "config.json sets autosave=false"
+    return path_excluded(cwd, config)
+
+
+def path_excluded(cwd: Optional[str], config: dict) -> Optional[str]:
+    """Reason string if `cwd` is opted out via exclude_paths or a .agent-twin-ignore file."""
     if not cwd:
         return None
     try:

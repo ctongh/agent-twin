@@ -19,6 +19,18 @@ agent-twin 讀取你已有的 AI 對話紀錄，透過四個獨立的分析視�
 
 ---
 
+## 兩分鐘試用，不用安裝
+
+用瀏覽器打開 [`demo/index.html`](demo/index.html)（把 repo 下載成 ZIP 或 clone 下來，直接點兩下檔案）。整個頁面只在你的電腦上執行，不會連網。
+
+- **範例人格檔**：用一段虛構的短對話做出的完整產物，先看看會得到什麼。
+- **盲測**：同一個問題，有摘要和沒摘要的回答並排，先選你想要的那個，再揭曉。
+- **用你自己的對話**：貼上或開啟對話（claude.ai 匯出檔、Claude Code 的 `.jsonl`、或 `User:` / `Assistant:` 純文字），頁面會先遮蔽機密、顯示分析師會讀到的分段，再產生一段提示詞，貼到 Claude、Gemini 或 ChatGPT 就能拿到快速版摘要。
+
+快速版只跑一輪；完整、有審查的流程要裝 plugin。習慣用終端機的話，`python3 scripts/twin.py demo --into /tmp/twin-demo` 會放好同一份範例資料，可以直接試 `twin.py status`、`verify`、`diff`。
+
+---
+
 ## 你會得到什麼
 
 你提供幾段真實的對話，它給你：
@@ -127,6 +139,10 @@ Stop hook 預設會擷取每個 Claude Code session。所有資料都留在你�
 ---
 
 ## 管線如何運作
+
+**重跑是增量的。** 已分析過的 session 有新對話時，分析師只讀新增的部分（`delta.txt`）和自己之前的報告，不再整段重讀。產物超過大小上限、或知識圖譜和行為模式出現近似重複時，`profile-consolidator` 會把它們改寫成一份最新版本，而不是一直往後接；舊版本留在 `results/history/`，`/persona_history diff` 仍看得到你的變化。
+
+設定檔 `config.json` 另有兩個選項：`{"autoload_brief": true}` 讓每個新 session 自動載入摘要（預設關閉）；`{"nudge": false}` 關掉開新 session 時「有對話待分析」的一行提示。agent-twin 不會自己開始分析，不會在你不知道時花 token。
 
 只要你有至少一段已捕獲的對話，`/run_pipeline` 就會在四個循序的階段中協調十個專業子代理。每個子代理在自己的 context 中運行，彼此無法影響。
 

@@ -38,6 +38,21 @@ The skill auto-resolves:
 - `agent_prompts_dir` → `${CLAUDE_PLUGIN_ROOT}/agents/`
 - `build_timestamp` → today's ISO-8601 date
 
+## Deterministic helpers (use them when Python is available)
+
+The bookkeeping in this SKILL is implemented in `${CLAUDE_PLUGIN_ROOT}/scripts/twin.py` (stdlib only, covered by `tests/`). When Python is available, call these instead of reading and writing JSON by hand; they are cheaper and cannot misread a field. Resolve the interpreter once (`python3`, then `python`, then `py`) and call it `<PYTHON>`. Without Python, follow the manual instructions that remain under each step.
+
+| Step | Command | Replaces |
+|---|---|---|
+| 0 | `twin.py resume-check --json` → `decision` = `fresh` / `resume_in_progress` / `resume_boundary` / `rerun_prompt`, plus the exact `prompt` to show | Step 0.1–0.2 table |
+| 0 | `twin.py archive-state` | the archiving rule (user declined resume) |
+| 1 | `twin.py queue --json` | the queue table |
+| 1.5 | `twin.py delta <session_id> [--clusters FILE] --json` | annotated.txt generation + incremental input (see Step 1.5) |
+| 1.6 | `twin.py state <session_id\|global> <phase> <pending\|in_progress\|complete> [--set KEY=JSON] [--note TEXT]` | every "update state" instruction; atomic, archives corrupt files |
+| 2.1 | `twin.py estimate` | the cost arithmetic |
+| verify | `twin.py verify --json` | every "verify … exists / ≤80 lines" check and the Step 4 counts |
+| consolidate | `twin.py budget --json` | deciding whether the profile needs consolidation |
+
 ## Step 0 — Resume check (run BEFORE any other work)
 
 The pipeline maintains state at two levels (per-session + global, see Step 1.6 for the full schema). Before doing anything else — before scanning the queue, before annotating, before dispatching any subagent — check whether a prior run left state behind. This handles two failure modes with one mechanism:
@@ -46,6 +61,8 @@ The pipeline maintains state at two levels (per-session + global, see Step 1.6 f
 - **Token-exhaustion mid-pipeline** — the user ran out of API budget mid-run; the SKILL crashed at whatever phase was active.
 
 Both reduce to: state file says some phase is `in_progress` or `pending`, the rest of the pipeline did not run. Resume from the next non-complete boundary.
+
+Preferred: run `<PYTHON> "${CLAUDE_PLUGIN_ROOT}/scripts/twin.py" resume-check --json`, show its `prompt` (in the user's language) when it is not null, and act on the user's answer per the table below. To archive on a declined resume, run `twin.py archive-state`. The manual procedure follows.
 
 ### Step 0.1 — Locate prior state
 
@@ -119,11 +136,20 @@ If the queue is empty, tell the user everything is already up to date.
 
 **Directory setup:**
 
-Pre-create `$HOME/.claude/agent-twin/personalized/results/profile/analyses/`, `knowledge_graph/concepts/`, `knowledge_graph/emotions/`, `knowledge_graph/people/`, `knowledge_graph/events/`, and `behavioral_model/` before dispatching any agents.
+Pre-create (the `twin.py` commands create what they need on their own) `$HOME/.claude/agent-twin/personalized/results/profile/analyses/`, `knowledge_graph/concepts/`, `knowledge_graph/emotions/`, `knowledge_graph/people/`, `knowledge_graph/events/`, and `behavioral_model/` before dispatching any agents.
 
-## Step 1.5 — Per-session annotated.txt
+## Step 1.5 — Per-session annotated.txt and incremental input
 
-For **each session in the queue**, check if `annotated.txt` exists.
+Only send the analysts what they have not read. For **each session in the queue**:
+
+1. Read `conversation.json` and decide where the topic clusters start for any turns that `annotated.txt` does not cover yet (all turns for a new session; only the new tail for a session that grew). Cluster choice and labels are judgment; write them as a JSON list, e.g. `[{"label": "Weighing the offer", "start": 1}, {"label": "Pushing back", "start": 3}]`. If you skip this, fixed six-turn clusters are used.
+2. Run `<PYTHON> "${CLAUDE_PLUGIN_ROOT}/scripts/twin.py" delta <session_id> --clusters <file> --json`. It keeps every existing cluster (so turn ids already cited stay valid), appends the new ones to `annotated.txt`, validates the result, and reports `mode`:
+   - `full` — never analyzed. `input_path` is `annotated.txt`.
+   - `incremental` — `input_path` is `delta.txt`: only the new turns, with a preamble naming the earlier clusters. The analysts' `EXISTING_REPORT_PATH` holds what they found before, and their system prompts handle this mode.
+   - `none` — nothing new; skip this session's analysts.
+3. Use `input_path` as the analysts' `INPUT_PATH` in Phase 1 Step 1. The meta-critic still gets the full `annotated.txt` as `SOURCE_DATA_PATH`, because it checks citations from earlier turns too.
+
+Manual fallback (no Python): check if `annotated.txt` exists.
 
 - If it exists: proceed.
 - If missing: generate it by reading `conversation.json` and grouping turns into topic clusters (typically 5–8 turns each, split on topic shifts). Use exactly the format in `${CLAUDE_PLUGIN_ROOT}/skills/extract_gemini/TEMPLATE.md` — `### [<cluster label> | turns <first-turn>+]` headers, `[NNN] USER:` / `AI summary:` lines — because the analysts and meta-critic cite turns by that `[NNN]` id. Tell the user — in their language — what you are doing and that it will continue automatically. Write to `$HOME/.claude/agent-twin/personalized/saves/session/<session_id>/annotated.txt`.
@@ -181,6 +207,8 @@ Schema:
 
 `phase1` is the cumulative meta-critic + synthesis pass run **after** all queued sessions have completed their per-session `analysts` phase. The four downstream phases plus the final brief are then run once each.
 
+Preferred: every state change in this SKILL is one command, `twin.py state <session_id|global> <phase> <status>`. It writes atomically, fills `started_at` / `updated_at`, records `conversation_turns_at_analysis` when a session's `analysts` completes, and archives a corrupt file before starting fresh. Extra fields go in `--set KEY=JSON` (e.g. `--set phase1_iterations=2 --set phase1_escalated=false`) and resume context in `--note`. The rules below describe what it does, for the manual fallback.
+
 ### Atomic writes are mandatory for state files
 
 Both state files must be written **atomically**. A killed process (Ctrl-C, OS shutdown, network drive hiccup, token exhaustion crashing the SKILL) must not leave a half-written state file at the canonical path — that would brick the resume protocol.
@@ -228,6 +256,8 @@ Print a brief notice — in the user's language — that covers:
 ### Step 2.1 — Soft cost preflight
 
 Before dispatching any subagent, compute a back-of-envelope cost estimate for the queue. This is informational only — do **not** wait for confirmation.
+
+Preferred: `twin.py estimate` prints the line below. It counts only what the analysts will read, so an incremental session costs its new turns, not the whole conversation.
 
 Procedure:
 1. For each session in the queue, get the byte size of its `annotated.txt` (or, if not yet generated, of `conversation.json`). Sum across the queue to get `total_bytes`.
@@ -282,7 +312,7 @@ Per-analyst task prompt template:
 
 ```
 You are the <analyst-name>. Inputs:
-- INPUT_PATH: <full path to annotated.txt>
+- INPUT_PATH: <input_path from Step 1.5: annotated.txt (full) or delta.txt (incremental)>
 - SESSION_ID: <session id>
 - CONTEXT_BACKGROUND: <text or empty>
 - ITERATION_FEEDBACK: <empty on iter 1; otherwise the meta-critic's per-analyst revision instructions>
@@ -311,7 +341,7 @@ Task(subagent_type="meta-critic", description="meta-critic iter <N>", prompt="..
 Task-prompt variables:
 - `ANALYSES_DIR`: <analyses_dir>
 - `AGENT_PROMPTS_DIR`: `${CLAUDE_PLUGIN_ROOT}/agents/`
-- `SOURCE_DATA_PATH`: <input_path>
+- `SOURCE_DATA_PATH`: <full path to annotated.txt — always the full file, even in incremental mode>
 - `SESSION_ID`: <session id>
 - `ITERATION`: <N>
 
@@ -417,6 +447,16 @@ Task-prompt variables: `SYNTHESIS_PATH=<analyses_dir>/synthesis.md`, `ANALYSES_D
 
 Verify pattern files were created. Update state: set `phase4` → `complete`.
 
+### Consolidate — profile-consolidator (only when needed)
+
+Merge mode never deletes, so without this step every run makes the profile longer and more repetitive. Run `twin.py budget --json`. If `consolidate` is `false`, skip. Otherwise dispatch:
+
+```
+Task(subagent_type="profile-consolidator", description="profile consolidation", prompt="...")
+```
+
+Task-prompt variables: `PROFILE_DIR=<profile_dir>`, `BUDGET_REPORT=<the JSON>`, `SNAPSHOT_ID=<the snapshot id taken before the global phases, if any>`. It rewrites the flagged products into one current version (older wording stays in the snapshot), merges real duplicates, and lists what changed under `## How this changed`. Then run `twin.py verify` before the Final phase. Record `--note consolidated` on the global state. Budgets can be tuned in `config.json` under `"budgets"`.
+
 ### Final — behavior-brief-generator
 
 **Skip if `pipeline_state.phases.final == "complete"` and verification passed.**
@@ -429,13 +469,13 @@ Task(subagent_type="behavior-brief-generator", description="behavior brief gener
 
 Task-prompt variables: `PROFILE_DIR=<profile_dir>`, `OUTPUT_PATH=<profile_dir>/behavior_brief.md`, `SUBJECT_ID=<subject_id>`, `BUILD_TIMESTAMP=<today's ISO-8601 date>`.
 
-Verify `<profile_dir>/behavior_brief.md` exists and is ≤80 lines. Update state: set `final` → `complete`.
+Verify `<profile_dir>/behavior_brief.md` exists and is ≤80 lines (`twin.py verify` checks this and every other product, and exits non-zero if anything is missing). Update state: set `final` → `complete`.
 
 The full pipeline run is long (~35 minutes typical for a single session; 5 sessions ≈ ~3 hours). Inform the user that the dispatch has started and report progress between phase boundaries.
 
 ## Step 4 — Surface the execution log
 
-When all phases complete, surface to the user:
+When all phases complete, surface to the user (`twin.py verify` prints the per-product counts used below):
 
 1. **Phase 1 result** — iterations completed, escalation flag, per-analyst final verdict
 2. **Per-phase product paths** — system_of_values.md, cognitive_patterns.md, knowledge_graph/, behavioral_model/
@@ -493,8 +533,8 @@ Running the pipeline manually means resolving every variable, dispatching every 
 
 ## Out of scope
 
-- Incremental pipeline runs (rebuilding only one phase) — for now, the pipeline always runs end-to-end. Incremental dispatch is a planned roadmap item.
+- Rebuilding a single global phase on demand. Analysis is incremental per session (only new turns are read, Step 1.5), but when anything changed, the global phases all run, in merge mode, followed by consolidation when budgets are exceeded.
 - Cross-session integration — when multiple sessions exist, this skill currently runs per-session. Cross-session merge is a planned roadmap item.
-- Auto-loading the profile after build — by design, `/load_persona` must be invoked explicitly so the user perceives the before/after difference.
+- Auto-loading the profile is opt-in and handled by the SessionStart hook (`config.json`: `"autoload_brief": true`), not by this skill. This skill never starts on its own; the hook only reminds the user when sessions are waiting.
 
 Pipeline complete. Next: run `/load_persona` to apply the brief to this session, or `/show_persona` to inspect what was built.

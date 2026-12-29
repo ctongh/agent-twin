@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;">
+<title>agent-twin — try it in your browser</title>
+<style>
+  :root { --bg:#fafaf7; --fg:#1d1d1b; --muted:#6b6b66; --line:#e3e2dc; --card:#fff; --accent:#2f5fd0; --ok:#1f7a4d; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --fg:#ecebe6; --muted:#9a9993; --line:#2e2e2b; --card:#1f1f1d; --accent:#7aa2ff; --ok:#5cc28f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif; background:var(--bg); color:var(--fg); }
+  header, main { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 28px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 18px; }
+  nav { display:flex; gap:4px; border-bottom:1px solid var(--line); flex-wrap: wrap; }
+  nav button { background:none; border:0; border-bottom:2px solid transparent; padding:10px 14px; font:inherit; color:var(--muted); cursor:pointer; }
+  nav button[aria-selected="true"] { color:var(--fg); border-color:var(--accent); }
+  section { display:none; padding: 20px 0 48px; } section.on { display:block; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2, .card h3 { margin-top: 0; }
+  .md h1 { font-size: 19px; } .md h2 { font-size: 16px; margin: 14px 0 6px; } .md ul { padding-left: 20px; margin: 6px 0; }
+  pre { white-space: pre-wrap; word-break: break-word; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--bg); border:1px solid var(--line); border-radius:8px; padding:12px; max-height: 420px; overflow:auto; margin:0; }
+  .steps { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; }
+  @media (max-width: 760px) { .steps { grid-template-columns: 1fr 1fr; } }
+  .step b { display:block; font-size: 13px; letter-spacing: .04em; color: var(--accent); }
+  .muted { color: var(--muted); font-size: 13.5px; }
+  .chips button, .btn { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--fg); border-radius:999px; padding:6px 14px; cursor:pointer; margin: 0 6px 6px 0; }
+  .chips button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .answer { cursor:pointer; } .answer.picked { outline: 2px solid var(--accent); }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .tag.brief { color: var(--ok); border-color: var(--ok); }
+  textarea { width:100%; min-height:180px; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; padding:10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  .stat { font-size: 13.5px; margin: 10px 0; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap: wrap; margin: 10px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>agent-twin</h1>
+  <p class="lede">Turns your past AI conversations into a short brief that teaches the next assistant how you think and work. This page runs entirely in your browser: no install, no account, no network requests. The sample person below is fictional.</p>
+  <nav role="tablist">
+    <button role="tab" data-tab="how" aria-selected="true">How it works</button>
+    <button role="tab" data-tab="sample">Sample profile</button>
+    <button role="tab" data-tab="blind">Blind test</button>
+    <button role="tab" data-tab="try">Try your own</button>
+  </nav>
+</header>
+<main>
+  <section id="how" class="on">
+    <div class="steps">
+      <div class="card step"><b>1 · CAPTURE</b>Conversations are saved automatically (Claude Code Stop hook) or imported. Secrets are redacted before anything is written.</div>
+      <div class="card step"><b>2 · ANALYZE</b>Four analysts read the conversation independently (emotion, social dynamics, values, narrative). A critic audits them for evidence and AI-echo bias.</div>
+      <div class="card step"><b>3 · BUILD</b>Values, language patterns, a concept graph and situation→response patterns are built from the audited analysis.</div>
+      <div class="card step"><b>4 · LOAD</b>Everything is compressed into a ≤80-line brief that a new session reads silently.</div>
+    </div>
+    <p class="muted" style="margin-top:16px">Start with <b>Sample profile</b> to see the output, <b>Blind test</b> to feel the difference, then <b>Try your own</b> with a conversation you paste in.</p>
+  </section>
+
+  <section id="sample">
+    <div class="grid">
+      <div class="card"><h3>Input: one conversation (11 turns)</h3><p class="muted">Rendered as <code>annotated.txt</code>, the format the analysts read.</p><pre id="sample-annotated"></pre></div>
+      <div class="card md" id="sample-brief"></div>
+    </div>
+    <div class="row chips" id="product-chips" style="margin-top:16px"></div>
+    <div class="card md" id="product-view"></div>
+  </section>
+
+  <section id="blind">
+    <p>Each request was answered twice, once without and once with Sam's brief. Pick the answer Sam would rather get, then reveal. <span class="muted" id="blind-note"></span></p>
+    <div class="row chips" id="blind-chips"></div>
+    <div class="card"><b id="blind-prompt"></b></div>
+    <div class="grid" style="margin-top:12px">
+      <div class="card answer" data-side="0"><span class="tag" id="tag0">A</span><p id="ans0"></p></div>
+      <div class="card answer" data-side="1"><span class="tag" id="tag1">B</span><p id="ans1"></p></div>
+    </div>
+    <p class="stat" id="blind-score"></p>
+  </section>
+
+  <section id="try">
+    <div class="card">
+      <h3>1. Paste or open a conversation</h3>
+      <p class="muted">Accepted: agent-twin <code>conversation.json</code>, a Claude Code <code>.jsonl</code> transcript, a claude.ai data export <code>conversations.json</code>, or plain text with lines starting <code>User:</code> / <code>Assistant:</code>. It stays on this page.</p>
+      <div class="row"><input type="file" id="file" accept=".json,.jsonl,.txt,.md"><button class="btn" id="use-sample">Use the sample</button></div>
+      <select id="conv-pick" style="display:none; margin-bottom:8px"></select>
+      <textarea id="paste" placeholder="User: ...&#10;Assistant: ..."></textarea>
+      <div class="row"><button class="btn primary" id="go">Prepare</button><span class="stat" id="try-stat"></span></div>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card"><h3>2. What the analysts would read</h3><pre id="try-annotated"></pre></div>
+      <div class="card"><h3>3. Get a quick brief from any AI chat</h3>
+        <p class="muted">This is a one-pass version of the pipeline. Copy it into Claude, Gemini or ChatGPT. The full plugin runs the audited multi-analyst version.</p>
+        <div class="row"><button class="btn primary" id="copy">Copy prompt</button><span class="stat" id="copy-stat"></span></div>
+        <pre id="try-prompt"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var D = window.TWIN_DEMO;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // --- tabs
+  document.querySelectorAll("nav button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll("nav button").forEach(function (x) { x.setAttribute("aria-selected", x === b); });
+      document.querySelectorAll("section").forEach(function (s) { s.classList.toggle("on", s.id === b.dataset.tab); });
+    });
+  });
+
+  // --- tiny, safe markdown (escape first, then a few constructs)
+  function esc(s) { return s.replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
+  function inline(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function md(text) {
+    var out = [], list = false;
+    text.replace(/^---\n[\s\S]*?\n---\n/, "").split("\n").forEach(function (line) {
+      var m = line.match(/^(#{1,3}) (.*)/), li = line.match(/^\s*(?:[-*]|\d+\.) (.*)/);
+      if (!li && list) { out.push("</ul>"); list = false; }
+      if (m) out.push("<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">");
+      else if (li) { if (!list) { out.push("<ul>"); list = true; } out.push("<li>" + inline(li[1]) + "</li>"); }
+      else if (line.trim()) out.push("<p>" + inline(line) + "</p>");
+    });
+    if (list) out.push("</ul>");
+    return out.join("");
+  }
+
+  // --- sample profile
+  $("sample-annotated").textContent = D.annotated;
+  $("sample-brief").innerHTML = md(D.profile["behavior_brief.md"]);
+  var names = Object.keys(D.profile).filter(function (k) { return k !== "behavior_brief.md"; });
+  names.forEach(function (name, i) {
+    var b = document.createElement("button");
+    b.textContent = name.replace(/\.md$/, "");
+    b.addEventListener("click", function () { show(i); });
+    $("product-chips").appendChild(b);
+  });
+  function show(i) {
+    $("product-chips").querySelectorAll("button").forEach(function (b, j) { b.setAttribute("aria-pressed", i === j); });
+    $("product-view").innerHTML = md(D.profile[names[i]]);
+  }
+  show(0);
+
+  // --- blind test (sides shuffled per page load)
+  var pairs = D.blind.pairs, cur = 0, state = pairs.map(function () { return { briefSide: Math.random() < 0.5 ? 0 : 1, pick: null }; });
+  $("blind-note").textContent = "(" + D.blind.note + ")";
+  pairs.forEach(function (p, i) {
+    var b = document.createElement("button"); b.textContent = "Request " + (i + 1);
+    b.addEventListener("click", function () { cur = i; renderBlind(); });
+    $("blind-chips").appendChild(b);
+  });
+  document.querySelectorAll(".answer").forEach(function (el) {
+    el.addEventListener("click", function () { state[cur].pick = +el.dataset.side; renderBlind(); });
+  });
+  function renderBlind() {
+    var p = pairs[cur], s = state[cur], texts = s.briefSide === 0 ? [p["with"], p["without"]] : [p["without"], p["with"]];
+    $("blind-chips").querySelectorAll("button").forEach(function (b, j) { b.setAttribute("aria-pressed", j === cur); });
+    $("blind-prompt").textContent = p.prompt;
+    [0, 1].forEach(function (i) {
+      $("ans" + i).textContent = texts[i];
+      var tag = $("tag" + i), revealed = s.pick !== null;
+      tag.textContent = revealed ? (i === s.briefSide ? "with brief" : "without brief") : "AB"[i];
+      tag.className = "tag" + (revealed && i === s.briefSide ? " brief" : "");
+      document.querySelector('.answer[data-side="' + i + '"]').classList.toggle("picked", s.pick === i);
+    });
+    var done = state.filter(function (x) { return x.pick !== null; });
+    var wins = done.filter(function (x) { return x.pick === x.briefSide; }).length;
+    $("blind-score").textContent = done.length ? "You preferred the brief-shaped answer in " + wins + " of " + done.length + " picks." : "";
+  }
+  renderBlind();
+
+  // --- try your own: parsing
+  function textOf(content) {
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) return content.filter(function (b) { return b && b.type === "text"; }).map(function (b) { return b.text; }).join("\n");
+    return "";
+  }
+  function pairUp(msgs) { // [{role, text}] -> [{order,user,model}]
+    var turns = [], cur = null;
+    msgs.forEach(function (m) {
+      if (!m.text || !m.text.trim()) return;
+      if (m.role === "user") { if (cur) turns.push(cur); cur = { user: m.text, model: "" }; }
+      else if (cur) cur.model += (cur.model ? "\n" : "") + m.text;
+    });
+    if (cur) turns.push(cur);
+    return turns.map(function (t, i) { return { order: i, user: t.user, model: t.model }; });
+  }
+  var exportConvs = null;
+  function parse(raw) {
+    raw = raw.trim(); exportConvs = null; $("conv-pick").style.display = "none";
+    if (!raw) return [];
+    if (raw[0] === "[" || raw[0] === "{") {
+      try {
+        var data = JSON.parse(raw);
+        if (Array.isArray(data) && data.length && "user" in data[0] && "model" in data[0]) return data;
+        if (Array.isArray(data) && data.length && data[0].chat_messages) { exportConvs = data; return fromExport(0); }
+      } catch (e) {
+        var lines = raw.split("\n"), events = [];
+        lines.forEach(function (l) { try { events.push(JSON.parse(l)); } catch (_) {} });
+        if (events.length) return pairUp(events.filter(function (e) { return (e.type === "user" || e.type === "assistant") && e.message && !e.isMeta; })
+          .map(function (e) { return { role: e.type, text: textOf(e.message.content) }; }));
+      }
+    }
+    var msgs = [], role = null;
+    raw.split("\n").forEach(function (l) {
+      var m = l.match(/^\s*(User|Human|You|Me|使用者|我)\s*[:：]\s*(.*)$/i), a = l.match(/^\s*(Assistant|AI|Claude|Gemini|ChatGPT|Model)\s*[:：]\s*(.*)$/i);
+      if (m) { role = "user"; msgs.push({ role: role, text: m[2] }); }
+      else if (a) { role = "assistant"; msgs.push({ role: role, text: a[2] }); }
+      else if (role && msgs.length) msgs[msgs.length - 1].text += "\n" + l;
+    });
+    return pairUp(msgs);
+  }
+  function fromExport(i) {
+    var pick = $("conv-pick");
+    if (!pick.options.length || pick.dataset.n !== String(exportConvs.length)) {
+      pick.innerHTML = ""; pick.dataset.n = exportConvs.length;
+      exportConvs.forEach(function (c, j) { var o = document.createElement("option"); o.value = j; o.textContent = (c.name || "Untitled") + " (" + (c.chat_messages || []).length + " messages)"; pick.appendChild(o); });
+    }
+    pick.style.display = ""; pick.value = i;
+    return pairUp((exportConvs[i].chat_messages || []).map(function (m) { return { role: m.sender === "human" ? "user" : "assistant", text: m.text || textOf(m.content) }; }));
+  }
+
+  // --- try your own: same rules as scripts/agent_twin_lib.py and capture_format.py
+  function redact(text) {
+    var n = 0;
+    D.secretPatterns.forEach(function (p) {
+      var re = new RegExp(p.source, p.flags), token = "[REDACTED:" + p.label + "]";
+      text = text.replace(re, function () {
+        n++; if (p.group === 0) return token;
+        var args = Array.prototype.slice.call(arguments), whole = args[0];
+        var before = args.slice(1, p.group).join(""); // groups before the secret
+        return before + token + whole.slice(before.length + args[p.group].length);
+      });
+    });
+    return { text: text, n: n };
+  }
+  function collapse(s) { return (s || "").split(/\s+/).filter(Boolean).join(" "); }
+  function annotate(turns) {
+    var out = [];
+    turns.forEach(function (t, i) {
+      var n = i + 1;
+      if ((n - 1) % D.clusterSize === 0) out.push("### [Turns " + n + "-" + Math.min(n + D.clusterSize - 1, turns.length) + " | turns " + n + "+]");
+      out.push("[" + String(n).padStart(3, "0") + "] USER: " + collapse(t.user));
+      out.push("      AI summary: " + collapse(t.model).slice(0, D.summaryChars - 3) + "...");
+      out.push("");
+    });
+    return out.join("\n");
+  }
+  function prepare(raw) {
+    var turns = parse(raw), redactions = 0;
+    turns = turns.map(function (t) { var u = redact(t.user), m = redact(t.model); redactions += u.n + m.n; return { order: t.order, user: u.text, model: m.text }; });
+    if (!turns.length) { $("try-stat").textContent = "No turns found. Check the format above."; $("try-annotated").textContent = ""; $("try-prompt").textContent = ""; return; }
+    var ann = annotate(turns);
+    $("try-stat").textContent = turns.length + " turns · " + redactions + " secret(s) redacted · ~" + Math.round(ann.length / 4).toLocaleString() + " tokens";
+    $("try-annotated").textContent = ann;
+    $("try-prompt").textContent = D.quickTwinPrompt + ann;
+  }
+  $("go").addEventListener("click", function () { prepare($("paste").value); });
+  $("use-sample").addEventListener("click", function () { $("paste").value = JSON.stringify(D.conversation, null, 1); prepare($("paste").value); });
+  $("conv-pick").addEventListener("change", function () { var turns = fromExport(+this.value); $("paste").value = JSON.stringify(turns, null, 1); prepare($("paste").value); });
+  $("file").addEventListener("change", function () {
+    var f = this.files[0]; if (!f) return;
+    var r = new FileReader(); r.onload = function () { $("paste").value = r.result; prepare(r.result); }; r.readAsText(f);
+  });
+  $("copy").addEventListener("click", function () {
+    var t = $("try-prompt").textContent; if (!t) return;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(
+      function () { $("copy-stat").textContent = "Copied."; },
+      function () { $("copy-stat").textContent = "Select the text below and copy it."; });
+  });
+})();
+</script>
+</body>
+</html>

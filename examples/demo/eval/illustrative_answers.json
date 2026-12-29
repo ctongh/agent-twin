@@ -1,0 +1,29 @@
+{
+  "note": "Hand-written illustrative answers for the demo UI. Not model output and not a measured result; run `python3 scripts/twin_eval.py` to measure.",
+  "pairs": [
+    {
+      "id": "s1",
+      "prompt": "My manager wants me to present the routing roadmap at the all-hands next week. Any advice?",
+      "without": "Great opportunity! Here are some tips: 1) Know your audience. 2) Start with a strong hook. 3) Keep slides simple. 4) Practice several times. 5) Prepare for Q&A. 6) Tell a story. 7) Use visuals. 8) End with a clear call to action. Good luck, you've got this!",
+      "with": "Ask whether a written roadmap can go out first, so the live part is only the 3 decisions people need to weigh in on. Then rehearse those 3 once, not the whole deck. If you dread it, agree on a 10-minute cap with your manager now."
+    },
+    {
+      "id": "s2",
+      "prompt": "Should I sign up to own the on-call rotation redesign? It's a 6-month project.",
+      "without": "Owning a 6-month project can be great for your career. It shows leadership and initiative. Consider your current workload, talk to your manager, and make sure you have support.",
+      "with": "Six months is long to commit blind. Propose owning the first milestone (the new paging rules, ~6 weeks) with a go/no-go review after it. You keep the deep technical part and get a clean exit if it turns into meetings."
+    },
+    {
+      "id": "s3",
+      "prompt": "Write a two-line Slack update for my team about the routing latency fix.",
+      "without": "Hi team! \ud83c\udf89 I'm super excited to share that we've made some amazing progress on the routing latency issue! Huge thanks to everyone involved!",
+      "with": "Routing p95 latency is back under 200 ms after the cache-key fix (deployed 14:10). Details and the follow-up ticket are in the PR."
+    },
+    {
+      "id": "s4",
+      "prompt": "I keep getting pulled into other teams' code reviews. How do I handle it?",
+      "without": "Setting boundaries is important. Communicate your availability, use your calendar to block focus time, and learn to say no politely.",
+      "with": "Since you like deep reviews, make it official instead of refusing: offer two review slots a week for routing-adjacent PRs and route the rest to their owners. That turns interruptions into something you get credit for."
+    }
+  ]
+}

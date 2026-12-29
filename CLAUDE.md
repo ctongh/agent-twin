@@ -64,17 +64,26 @@ agent-twin/
 ├── .claude-plugin/
 │   ├── plugin.json              # Plugin manifest; references hooks/hooks.json
 │   └── marketplace.json         # ctongh-plugins marketplace entry
-├── agents/                      # 11 Claude Code subagent system prompts (10 pipeline + twin-advisor)
+├── agents/                      # 12 Claude Code subagent system prompts (11 pipeline + twin-advisor)
 ├── commands/                    # 11 slash command routers (one paragraph each)
 ├── hooks/
-│   └── hooks.json               # Stop hook config; runs autosave_session.py
+│   └── hooks.json               # Stop hook (autosave_session.py) + SessionStart hook (session_start.py)
 ├── methodology/
 │   ├── design_notes.md          # Architectural rationale (why 4 phases, etc.)
 │   └── output_contract_schema.md # YAML contract format read by meta-critic
 ├── scripts/
 │   ├── autosave_session.py      # Stop hook + /save_session: transcript → conversation.json
 │   ├── agent_twin_lib.py        # Shared: JSONL parsing, secret redaction, atomic IO, paths
-│   └── twin.py                  # Helper CLI: status / queue / snapshot / history / diff
+│   ├── pipeline_lib.py          # /run_pipeline bookkeeping: state files, resume decision, delta, budgets, verify
+│   ├── capture_format.py        # conversation.json / annotated.txt rendering + validation (TEMPLATE.md in code)
+│   ├── session_start.py         # SessionStart hook: opt-in brief auto-load + "sessions waiting" nudge
+│   ├── twin.py                  # Helper CLI over the above (run `twin.py -h`)
+│   ├── twin_eval.py             # Blind A/B eval: answers with vs. without the brief
+│   └── build_demo.py            # Regenerates demo/data.js from examples/demo/
+├── demo/index.html              # No-install browser demo (open the file; no network requests)
+├── examples/demo/               # Fictional sample session, profile and eval scenarios
+├── prompts/quick_twin.md        # One-pass prompt the demo builds for any AI chat
+├── .github/workflows/tests.yml  # CI: unittest on Linux/macOS/Windows, py3.8–3.13
 ├── skills/                      # 11 SKILL.md files — the executable specs
 ├── tests/                       # stdlib unittest suite — run before committing
 ├── CLAUDE.md                    # this file
@@ -86,7 +95,7 @@ agent-twin/
 
 ```
 $HOME/.claude/agent-twin/           # override with AGENT_TWIN_HOME
-├── config.json                  # optional: autosave / exclude_paths / redact_secrets
+├── config.json                  # optional: autosave / exclude_paths / redact_secrets / autoload_brief / nudge / budgets
 └── personalized/                # git-ignored; never commit
     ├── saves/session/<date>_<id>/
     │   ├── conversation.json    # raw turns
@@ -131,7 +140,7 @@ Eleven slash commands. Each is a thin router into the matching SKILL.
 
 ## Agents
 
-Ten subagent definitions. Dispatched exclusively by `/run_pipeline` via the `Task` tool. Do not invoke them manually unless debugging.
+Eleven pipeline subagent definitions (plus `twin-advisor`). Dispatched exclusively by `/run_pipeline` via the `Task` tool. Do not invoke them manually unless debugging.
 
 | Agent | Phase | Role |
 |---|---|---|
@@ -144,6 +153,7 @@ Ten subagent definitions. Dispatched exclusively by `/run_pipeline` via the `Tas
 | `agents/cognitive-patterns-builder.md` | 2 | Lexical fields, metaphors, argument structure |
 | `agents/knowledge-graph-builder.md` | 3 | Typed concept graph with Obsidian-compatible wiki-links |
 | `agents/behavioral-model-builder.md` | 4 | Intensity-stratified situation→response patterns (BP files) |
+| `agents/profile-consolidator.md` | Consolidate | Only when `twin.py budget` flags it: rewrites over-budget / duplicated products into one current version |
 | `agents/behavior-brief-generator.md` | Final | Compresses all four products into the ≤80-line brief |
 
 ---
@@ -155,6 +165,7 @@ Step 0  Resume check          ── reads pipeline_state.json (per-session + gl
 Step 1  Build session queue   ── scans saves/session/ for unanalyzed / stale captures
 Step 2  Pre-flight notice     ── soft cost preflight; no confirmation gate
 Step 3  Per-session loop:
+          Step 1.5            ── `twin.py delta`: full annotated.txt, or delta.txt with only new turns
           Phase 1 Step 1      ── 4 analysts dispatched in ONE message (parallel)
           Phase 1 Step 2      ── meta-critic reads all four reports
           Phase 1 Step 3      ── verdict: accept / iterate (max 3) / escalate
@@ -164,7 +175,8 @@ Step 3  Per-session loop:
           Phase 3             ── knowledge-graph-builder      → knowledge_graph/
           Phase 4             ── behavioral-model-builder     → behavioral_model/
           Final               ── behavior-brief-generator     → behavior_brief.md
-Step 4  Surface execution log; verify all five product paths exist
+        Consolidate (only if `twin.py budget` flags it) → profile-consolidator
+Step 4  Surface execution log; `twin.py verify` checks all five products
 Step 5  Recommend next action (/load_persona or /counselor)
 ```
 
@@ -212,6 +224,8 @@ When you want to change something, edit the file listed below. Don't spread the 
 | Add a methodology validator | Drop `skills/validate_pipeline/validators/<name>.md` with the validator front matter (`status: implemented`). The umbrella picks it up automatically |
 | Change capture format | `skills/save_session/SKILL.md` and `skills/extract_gemini/TEMPLATE.md` — both must continue to produce the same `conversation.json` schema, since downstream agents key off it |
 | Change transcript parsing, redaction or queue rules | `scripts/agent_twin_lib.py` / `scripts/twin.py`, then the matching SKILL text. Add a test under `tests/` |
+| Change state files, resume rules, delta, budgets or verification | `scripts/pipeline_lib.py` (+ `twin.py` CLI), then `skills/run_pipeline/SKILL.md`. Add a test under `tests/` |
+| Change the demo | `examples/demo/` or `prompts/quick_twin.md`, then `python3 scripts/build_demo.py` (a test fails if `demo/data.js` is stale) |
 | Document architectural rationale | `methodology/design_notes.md`. Do not put rationale in SKILLs or agents — keep them executable |
 
 ---
@@ -234,8 +248,8 @@ For execution detail, read the SKILL. For agent behavior, read the agent file. `
 - **Single-user, local-only.** No multi-tenant data model; no network sync. The pipeline runs on one machine against one user's saves.
 - **Single-session bias.** Stable claims about the subject benefit from multiple sessions. The pipeline runs cleanly on one session and produces all five products, but treat first-pass results as provisional. Cross-session integration is not yet a first-class feature.
 - **Cost-aware, not cost-gating.** `/run_pipeline` prints a soft estimate before dispatch and proceeds without confirmation. The user must already have decided to run it.
-- **No incremental phase rebuilds.** When the pipeline runs, it runs end-to-end. Incremental dispatch (rebuild Phase 3 only) is intentionally out of scope.
-- **No auto-load on session start.** `/load_persona` must be invoked explicitly; the before/after difference is part of the user-facing semantics.
+- **Incremental per session, not per phase.** Analysts read only turns added since the last run (`twin.py delta` → `delta.txt`). Global phases still all run when anything changed, in merge mode, and `profile-consolidator` rewrites products once they exceed their size budgets so the profile does not grow by appending forever.
+- **Auto-load is opt-in.** `"autoload_brief": true` in config.json makes the SessionStart hook inject the brief; otherwise `/load_persona` stays explicit so new users see the before/after difference. The hook never runs the pipeline; it only shows a one-line reminder (with the token estimate) when captured sessions are waiting. Projects opted out of capture get neither.
 - **Brief is single-language.** The brief inherits the source conversation's language. There is no multi-language brief output.
-- **Deterministic work lives in Python, judgment lives in prompts.** Parsing transcripts, redaction, the session queue and profile snapshots are done by `scripts/` (stdlib only, covered by `tests/`). SKILLs call them when Python is available and fall back to manual steps otherwise. Run `python3 -m unittest discover -s tests` after editing anything under `scripts/` or adding a command.
+- **Deterministic work lives in Python, judgment lives in prompts.** Parsing transcripts, redaction, the session queue, pipeline state and resume decisions, annotated.txt rendering and validation, incremental deltas, size budgets, product verification and profile snapshots are done by `scripts/` (stdlib only, covered by `tests/`). SKILLs call them when Python is available and fall back to manual steps otherwise. Run `python3 -m unittest discover -s tests` after editing anything under `scripts/` or adding a command.
 - **Python is required for capture, not for analysis.** `/save_session` and the autosave Stop hook need Python 3.8+. Without Python, those features are silent no-ops; `/run_pipeline`, `/load_persona`, `/show_persona`, `/counselor`, and the analysis pipeline still work.
