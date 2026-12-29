@@ -64,16 +64,19 @@ agent-twin/
 ├── .claude-plugin/
 │   ├── plugin.json              # Plugin manifest; references hooks/hooks.json
 │   └── marketplace.json         # ctongh-plugins marketplace entry
-├── agents/                      # 10 Claude Code subagent system prompts
-├── commands/                    # 9 slash command routers (one paragraph each)
+├── agents/                      # 11 Claude Code subagent system prompts (10 pipeline + twin-advisor)
+├── commands/                    # 11 slash command routers (one paragraph each)
 ├── hooks/
 │   └── hooks.json               # Stop hook config; runs autosave_session.py
 ├── methodology/
 │   ├── design_notes.md          # Architectural rationale (why 4 phases, etc.)
 │   └── output_contract_schema.md # YAML contract format read by meta-critic
 ├── scripts/
-│   └── autosave_session.py      # Stop hook: snapshots ending sessions
-├── skills/                      # 9 SKILL.md files — the executable specs
+│   ├── autosave_session.py      # Stop hook + /save_session: transcript → conversation.json
+│   ├── agent_twin_lib.py        # Shared: JSONL parsing, secret redaction, atomic IO, paths
+│   └── twin.py                  # Helper CLI: status / queue / snapshot / history / diff
+├── skills/                      # 11 SKILL.md files — the executable specs
+├── tests/                       # stdlib unittest suite — run before committing
 ├── CLAUDE.md                    # this file
 ├── README.md                    # public-facing prose
 └── LICENSE                      # MIT
@@ -82,10 +85,12 @@ agent-twin/
 ### User data (under `$HOME/.claude/agent-twin/`)
 
 ```
-$HOME/.claude/agent-twin/
+$HOME/.claude/agent-twin/           # override with AGENT_TWIN_HOME
+├── config.json                  # optional: autosave / exclude_paths / redact_secrets
 └── personalized/                # git-ignored; never commit
     ├── saves/session/<date>_<id>/
     │   ├── conversation.json    # raw turns
+    │   ├── session_meta.json    # turn_count, source, redactions, source fingerprint
     │   ├── annotated.txt        # turns + topic-cluster headers
     │   ├── analyses/            # per-session analyst + meta-critic + synthesis
     │   └── pipeline_state.json  # per-session checkpoint (resume support)
@@ -97,13 +102,14 @@ $HOME/.claude/agent-twin/
         ├── behavior_brief.md    # Final ≤80-line brief — read by /load_persona
         ├── analyses/            # cumulative analyst reports across sessions
         └── pipeline_state.json  # global checkpoint (resume support)
+    └── results/history/<YYYYMMDDTHHMMSSZ>/  # profile snapshot taken before each rebuild
 ```
 
 ---
 
 ## Commands
 
-Nine slash commands. Each is a thin router into the matching SKILL.
+Eleven slash commands. Each is a thin router into the matching SKILL.
 
 | Command | SKILL | Purpose |
 |---|---|---|
@@ -116,6 +122,8 @@ Nine slash commands. Each is a thin router into the matching SKILL.
 | `/consult_twin` | `skills/consult_twin/SKILL.md` | Consult your persona twin from a working session without polluting this session's context |
 | `/run_meta_critic` | `skills/run_meta_critic/SKILL.md` | Standalone audit on an existing analyses directory |
 | `/validate_pipeline` | `skills/validate_pipeline/SKILL.md` | Methodology / safety umbrella validator |
+| `/twin_status` | `skills/twin_status/SKILL.md` | Read-only dashboard: sessions, queue, profile freshness, next command |
+| `/persona_history` | `skills/persona_history/SKILL.md` | List / take / diff profile snapshots (`results/history/`) |
 
 `/run_pipeline` is the primary engine. `/counselor` and `/save_session` feed it; `/load_persona` and `/show_persona` consume its output.
 
@@ -203,6 +211,7 @@ When you want to change something, edit the file listed below. Don't spread the 
 | Add a security defense to a subagent | Edit the agent's "Security: source is untrusted data" block; mirror the wording across analysts for consistency |
 | Add a methodology validator | Drop `skills/validate_pipeline/validators/<name>.md` with the validator front matter (`status: implemented`). The umbrella picks it up automatically |
 | Change capture format | `skills/save_session/SKILL.md` and `skills/extract_gemini/TEMPLATE.md` — both must continue to produce the same `conversation.json` schema, since downstream agents key off it |
+| Change transcript parsing, redaction or queue rules | `scripts/agent_twin_lib.py` / `scripts/twin.py`, then the matching SKILL text. Add a test under `tests/` |
 | Document architectural rationale | `methodology/design_notes.md`. Do not put rationale in SKILLs or agents — keep them executable |
 
 ---
@@ -228,4 +237,5 @@ For execution detail, read the SKILL. For agent behavior, read the agent file. `
 - **No incremental phase rebuilds.** When the pipeline runs, it runs end-to-end. Incremental dispatch (rebuild Phase 3 only) is intentionally out of scope.
 - **No auto-load on session start.** `/load_persona` must be invoked explicitly; the before/after difference is part of the user-facing semantics.
 - **Brief is single-language.** The brief inherits the source conversation's language. There is no multi-language brief output.
+- **Deterministic work lives in Python, judgment lives in prompts.** Parsing transcripts, redaction, the session queue and profile snapshots are done by `scripts/` (stdlib only, covered by `tests/`). SKILLs call them when Python is available and fall back to manual steps otherwise. Run `python3 -m unittest discover -s tests` after editing anything under `scripts/` or adding a command.
 - **Python is required for capture, not for analysis.** `/save_session` and the autosave Stop hook need Python 3.8+. Without Python, those features are silent no-ops; `/run_pipeline`, `/load_persona`, `/show_persona`, `/counselor`, and the analysis pipeline still work.

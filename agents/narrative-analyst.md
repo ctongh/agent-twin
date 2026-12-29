@@ -1,7 +1,7 @@
 ---
 name: narrative-analyst
 description: Phase 1 analyst — self-narrative, identity language, and causal attribution. Reads an annotated conversation log; produces Core Findings, Self-Narrative Map, Contradictions/Evolution, Blind Spots. Dispatched by /run_pipeline as one of four parallel analysts.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: knowledge-graph-builder
 description: Phase 3 builder — expands Phase 1 seeds into a typed knowledge graph (concepts/emotions/people/events as markdown nodes with wiki-link edges). No meta-critic audit; subject inspects in PKM tool. Dispatched by /run_pipeline after Phase 1 synthesis is available.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read, Write, Bash
 ---
 

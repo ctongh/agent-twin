@@ -1,7 +1,7 @@
 ---
 name: behavior-brief-generator
 description: Reads the four detailed pipeline products and writes behavior_brief.md — a short, imperative-form instruction set written entirely from Claude's perspective. This is the only file /load_persona reads at conversation time.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read, Write
 ---
 

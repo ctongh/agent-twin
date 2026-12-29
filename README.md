@@ -84,7 +84,7 @@ What this does: every time any tool on your system asks git to clone something s
 
 Most of agent-twin runs in pure Claude Code with no extra software. Two pieces of functionality — the autosave Stop hook and the `/save_session` skill — call out to Python. If Python isn't on your PATH the hook quietly skips itself and the skill prints a friendly error; everything else (the analysis pipeline, `/load_persona`, `/show_persona`, `/counselor`) keeps working.
 
-If you do want autosave and `/save_session`:
+If you do want autosave and `/save_session` (and the `/twin_status` / `/persona_history` helpers):
 
 - **Windows** — install from <https://www.python.org/downloads/> (the official installer wires up both `python` and `py`), or run `winget install Python.Python.3.12`.
 - **macOS** — `brew install python` from Homebrew. The `python3` that ships with macOS 12+ also works.
@@ -92,11 +92,21 @@ If you do want autosave and `/save_session`:
 
 Confirm with `python --version` (you should see `Python 3.8` or later). No PyPI packages are required — the scripts use only the standard library.
 
+### Privacy controls for autosave
+
+The Stop hook captures every Claude Code session by default. Everything stays on your machine, and credential-shaped strings (API keys, GitHub/AWS/Slack tokens, JWTs, private keys, `password=…`) are replaced with `[REDACTED:<KIND>]` before anything is written. To keep a project out entirely — say, your day job's repositories — pick any of:
+
+- Put an empty `.agent-twin-ignore` file in the project folder (it also covers sub-folders).
+- List folders in `$HOME/.claude/agent-twin/config.json`: `{"exclude_paths": ["~/work"]}`.
+- Turn autosave off: `{"autosave": false}` in the same file, or `AGENT_TWIN_AUTOSAVE=0` in your environment.
+
+These only stop the automatic capture; an explicit `/save_session` always runs. `{"redact_secrets": false}` turns redaction off.
+
 ---
 
 ## What you can run
 
-Nine slash commands ship with the plugin. Most users will only ever touch three of them (`/counselor`, `/run_pipeline`, `/load_persona`). The others exist for specific situations.
+Eleven slash commands ship with the plugin. Most users will only ever touch three of them (`/counselor`, `/run_pipeline`, `/load_persona`). The others exist for specific situations.
 
 | You want to… | Command | Result |
 |---|---|---|
@@ -109,6 +119,8 @@ Nine slash commands ship with the plugin. Most users will only ever touch three 
 | Ask your persona twin without persona-shaping this session | `/consult_twin` | One-shot Task dispatch — twin reads the brief in its own context and replies in your voice |
 | Re-audit Phase 1 without rebuilding | `/run_meta_critic` | Quality verdict on existing analyst outputs |
 | Methodology compliance check | `/validate_pipeline` | Privacy, format, and safety verdict per validator |
+| See where your data stands and what to run next | `/twin_status` | Sessions captured, sessions waiting for analysis, profile freshness, one recommended command |
+| See how your profile changed between runs | `/persona_history` | Snapshot list; `diff` shows the brief line by line plus added/removed patterns and graph nodes |
 
 `/run_pipeline` is the one that does the heavy lifting. The capture commands feed into it; the load and inspection commands consume what comes out.
 
@@ -224,7 +236,7 @@ agent-twin/
 │   ├── behavior-brief-generator.md      #   Final compression
 │   └── twin-advisor.md                  #   Consult agent (dispatched by /consult_twin)
 │
-├── skills/                              # 9 SKILL.md files (sources of truth)
+├── skills/                              # 11 SKILL.md files (sources of truth)
 │   ├── extract_gemini/                  #   Capture: Gemini import
 │   ├── save_session/                    #   Capture: Claude Code session
 │   ├── counselor/                       #   Capture: guided questionnaire
@@ -232,13 +244,18 @@ agent-twin/
 │   ├── load_persona/                    #   Load: apply profile
 │   ├── show_persona/                    #   Inspect: print profile products
 │   ├── consult_twin/                    #   Consult: ask the twin without persisting persona shaping
+│   ├── twin_status/                     #   Inspect: data/queue dashboard
+│   ├── persona_history/                 #   Inspect: profile snapshots and diffs
 │   ├── run_meta_critic/                 #   QA: standalone audit
 │   └── validate_pipeline/               #   QA: methodology compliance
 │
-├── commands/                            # 9 slash command routers
+├── commands/                            # 11 slash command routers
 ├── methodology/                         # Design notes + output contract schema
 ├── scripts/
-│   └── autosave_session.py              # Stop hook: capture on session exit
+│   ├── autosave_session.py              # Stop hook + /save_session: transcript capture
+│   ├── agent_twin_lib.py                # Shared: parsing, redaction, atomic IO
+│   └── twin.py                          # Helper CLI: status, queue, snapshot, history, diff
+├── tests/                               # stdlib unittest suite (python -m unittest discover -s tests)
 ├── hooks/
 │   └── hooks.json                       # Autosave hook configuration
 ├── CLAUDE.md                            # Plugin orientation document
@@ -257,6 +274,7 @@ $HOME/.claude/agent-twin/
         ├── knowledge_graph/             #   Phase 3 output
         ├── behavioral_model/            #   Phase 4 output (BP-XXX.md)
         └── behavior_brief.md            #   Final brief (loaded by /load_persona)
+    └── results/history/<UTC>/          # Profile snapshot before each rebuild (/persona_history)
 ```
 
 ---

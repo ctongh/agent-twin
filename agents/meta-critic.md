@@ -1,7 +1,7 @@
 ---
 name: meta-critic
 description: Phase 1 quality auditor — validates analyst outputs against contracts and methodology, scans for cross-agent contradictions and anchoring residue, issues per-analyst verdicts and a loop decision (accept / iterate / escalate). Dispatched by /run_pipeline after the four analysts complete each iteration.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read
 ---
 

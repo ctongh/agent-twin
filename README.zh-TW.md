@@ -92,11 +92,21 @@ agent-twin 的大部分功能在純 Claude Code 環境下運行，無需額外�
 
 用 `python --version` 確認（應看到 `Python 3.8` 或更新版本）。不需要 PyPI 套件——腳本只使用標準函式庫。
 
+### 自動儲存的隱私控制
+
+Stop hook 預設會擷取每個 Claude Code session。所有資料都留在你的電腦上，而且寫入前會把看起來像憑證的字串（API key、GitHub／AWS／Slack token、JWT、私鑰、`password=…`）換成 `[REDACTED:<種類>]`。如果想讓某個專案完全不被擷取（例如公司的 repo），任選一種：
+
+- 在專案資料夾放一個空的 `.agent-twin-ignore` 檔案（子資料夾也一併排除）。
+- 在 `$HOME/.claude/agent-twin/config.json` 列出資料夾：`{"exclude_paths": ["~/work"]}`。
+- 關閉自動儲存：同一個檔案設 `{"autosave": false}`，或在環境變數設 `AGENT_TWIN_AUTOSAVE=0`。
+
+這些設定只會停止自動擷取；手動執行 `/save_session` 一定會儲存。`{"redact_secrets": false}` 可關閉遮蔽。
+
 ---
 
 ## 可用指令
 
-外掛附帶九個斜線指令。大多數使用者只會用到其中三個（`/counselor`、`/run_pipeline`、`/load_persona`）。其他指令適用於特定情境。
+外掛附帶十一個斜線指令。大多數使用者只會用到其中三個（`/counselor`、`/run_pipeline`、`/load_persona`）。其他指令適用於特定情境。
 
 | 你想要… | 指令 | 結果 |
 |---|---|---|
@@ -109,6 +119,8 @@ agent-twin 的大部分功能在純 Claude Code 環境下運行，無需額外�
 | 在不影響本 session 的情況下詢問人格雙胞胎 | `/consult_twin` | 一次性 Task 派發——雙胞胎在自己的 context 中讀取摘要並以你的口吻回覆 |
 | 不重建即重新審計第 1 階段 | `/run_meta_critic` | 對現有分析師輸出給出品質判決 |
 | 方法論合規檢查 | `/validate_pipeline` | 隱私、格式和安全判決（逐驗證器） |
+| 看資料現況和下一步該跑什麼 | `/twin_status` | 已擷取的 session、等待分析的 session、輪廓新舊程度，加上一個建議指令 |
+| 看人格輪廓在兩次執行之間的變化 | `/persona_history` | 快照清單；`diff` 逐行比較摘要，並列出新增／移除的行為模式與知識圖節點 |
 
 `/run_pipeline` 是做重活的那個。Capture 指令為它輸入資料；載入和檢視指令消費它的輸出。
 
@@ -224,7 +236,7 @@ agent-twin/
 │   ├── behavior-brief-generator.md      #   最終壓縮
 │   └── twin-advisor.md                  #   諮詢代理（由 /consult_twin 派發）
 │
-├── skills/                              # 9 個 SKILL.md 檔案（真實來源）
+├── skills/                              # 11 個 SKILL.md 檔案（真實來源）
 │   ├── extract_gemini/                  #   Capture：Gemini 匯入
 │   ├── save_session/                    #   Capture：Claude Code session
 │   ├── counselor/                       #   Capture：引導式問卷
@@ -232,13 +244,18 @@ agent-twin/
 │   ├── load_persona/                    #   載入：套用人格輪廓
 │   ├── show_persona/                    #   檢視：印出人格成果
 │   ├── consult_twin/                    #   諮詢：在不持久化人格塑形的情況下詢問雙胞胎
+│   ├── twin_status/                     #   檢視：資料與佇列儀表板
+│   ├── persona_history/                 #   檢視：輪廓快照與差異比較
 │   ├── run_meta_critic/                 #   品管：獨立審計
 │   └── validate_pipeline/               #   品管：方法論合規
 │
-├── commands/                            # 9 個斜線指令路由器
+├── commands/                            # 11 個斜線指令路由器
 ├── methodology/                         # 設計說明 + 輸出合約 schema
 ├── scripts/
-│   └── autosave_session.py              # Stop hook：session 結束時捕獲
+│   ├── autosave_session.py              # Stop hook 與 /save_session：擷取對話紀錄
+│   ├── agent_twin_lib.py                # 共用：解析、遮蔽機密、原子寫入
+│   └── twin.py                          # 輔助 CLI：status、queue、snapshot、history、diff
+├── tests/                               # 標準函式庫 unittest（python -m unittest discover -s tests）
 ├── hooks/
 │   └── hooks.json                       # 自動儲存 hook 設定
 ├── CLAUDE.md                            # 外掛方向文件

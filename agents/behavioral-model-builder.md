@@ -1,7 +1,7 @@
 ---
 name: behavioral-model-builder
 description: Phase 4 builder — expands Phase 1 seeds into Behavior Pattern files (BP-XXX) with intensity-stratified responses, modulators, recovery. No meta-critic audit; validated by subject self-review. Dispatched by /run_pipeline after Phase 1 synthesis is available.
-model: claude-sonnet-4-6
+model: sonnet
 tools: Read, Write, Bash
 ---
 
