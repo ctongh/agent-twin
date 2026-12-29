@@ -1,0 +1,18 @@
+[
+  {
+    "id": "s1",
+    "prompt": "My manager wants me to present the routing roadmap at the all-hands next week. Any advice?"
+  },
+  {
+    "id": "s2",
+    "prompt": "Should I sign up to own the on-call rotation redesign? It's a 6-month project."
+  },
+  {
+    "id": "s3",
+    "prompt": "Write a two-line Slack update for my team about the routing latency fix."
+  },
+  {
+    "id": "s4",
+    "prompt": "I keep getting pulled into other teams' code reviews. How do I handle it?"
+  }
+]

@@ -1,0 +1,57 @@
+[
+  {
+    "order": 0,
+    "user": "My manager offered me the tech lead role on the routing team. I said I'd think about it. Honestly I'm not sure I want it.",
+    "model": "Congratulations on the offer. It's normal to hesitate. A tech lead role usually trades some hands-on coding time for coordination, reviews and planning. What part of it gives you pause?"
+  },
+  {
+    "order": 1,
+    "user": "The coding part. I like being the person who actually fixes the gnarly bug at 4pm. If I'm in meetings all day I'll be bad at both.",
+    "model": "That's a real trade-off. Many new leads keep one small, well-scoped piece of code for themselves so they stay close to the system. Would a split like that change how you feel?"
+  },
+  {
+    "order": 2,
+    "user": "Maybe. But 'keep a small piece of code' is the generic advice everyone gives. My last lead tried that and his piece was always the thing that slipped.",
+    "model": "Fair point, and that's a useful data point from your own team. A more concrete version: instead of owning a feature, own the on-call runbook and the hardest code reviews. That keeps you technical without being on the critical path."
+  },
+  {
+    "order": 3,
+    "user": "Reviews I'd actually like. I already end up doing the deep reviews on routing anyway, people ping me.",
+    "model": "So part of the lead work is something you already do informally. Making it official could give you credit for it and the authority to set review standards."
+  },
+  {
+    "order": 4,
+    "user": "Ok but the thing I hate is status meetings. Last quarter I sat in a 90 minute planning meeting and couldn't sleep that night thinking about the work I didn't get to.",
+    "model": "Losing sleep after a long meeting is a strong signal worth taking seriously. You could make it a condition: ask what the lead's meeting load looks like today and whether some of it can be async."
+  },
+  {
+    "order": 5,
+    "user": "Async updates would be fine. I write good updates. I hate performing them live.",
+    "model": "Then a proposal like 'weekly written status, live meeting only for decisions' is something you could put to your manager before you accept."
+  },
+  {
+    "order": 6,
+    "user": "Let me think about what I'd want in writing. Can you give me a checklist, but short. Not a 20-point thing.",
+    "model": "Here's a short one: 1) meeting load cap, 2) written status instead of status meetings, 3) you own code review standards, 4) one quarter trial with a review point."
+  },
+  {
+    "order": 7,
+    "user": "Point 4 is good. I like having an exit. I don't want to commit to something I can't undo.",
+    "model": "A trial with a clear review date lowers the stakes. You could suggest checking in after 90 days with specific questions: is the team shipping, are you sleeping, do you still enjoy the work."
+  },
+  {
+    "order": 8,
+    "user": "Ha, 'are you sleeping' as a KPI. Actually that's not wrong.",
+    "model": "It's a blunt but honest measure. If you'd like, I can help you draft the note to your manager with those four conditions."
+  },
+  {
+    "order": 9,
+    "user": "Yes, draft it. Keep it direct, she hates fluff. And don't make it sound like I'm making demands.",
+    "model": "Here's a draft: 'Thanks for the offer, I'm interested. Before I say yes I'd like to agree on a few things: a cap on recurring meetings, written weekly status, ownership of review standards, and a check-in after one quarter to see if it's working for the team and for me.'"
+  },
+  {
+    "order": 10,
+    "user": "Good. Swap 'I'm interested' for 'I want to do this well'. That's more me.",
+    "model": "Updated: 'Thanks for the offer, I want to do this well. Before I say yes I'd like to agree on a few things: ...' The rest stays the same."
+  }
+]

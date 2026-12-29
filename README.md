@@ -19,6 +19,18 @@ agent-twin reads back the AI conversations you've already had, looks at them thr
 
 ---
 
+## Try it in two minutes, no install
+
+Open [`demo/index.html`](demo/index.html) in a browser (download the repo as a ZIP, or clone it, and double-click the file). It runs entirely on your machine and makes no network requests.
+
+- **Sample profile** shows a full set of products built from a short, fictional conversation, so you can see what you would get.
+- **Blind test** puts answers written with and without the brief side by side; pick the one you'd want, then reveal which was which.
+- **Try your own** takes a conversation you paste or open (a claude.ai data export, a Claude Code `.jsonl` transcript, or plain `User:` / `Assistant:` text), redacts secrets, shows the clusters the analysts would read, and builds a one-pass prompt you can paste into Claude, Gemini or ChatGPT to get a quick brief without installing anything.
+
+The quick brief is a single pass; the plugin runs the full audited pipeline. Prefer the terminal? `python3 scripts/twin.py demo --into /tmp/twin-demo` lays out the same sample data so you can try `twin.py status`, `verify` and `diff` against it.
+
+---
+
 ## What you get
 
 You give it a few of your real conversations. It gives you back:
@@ -102,6 +114,15 @@ The Stop hook captures every Claude Code session by default. Everything stays on
 
 These only stop the automatic capture; an explicit `/save_session` always runs. `{"redact_secrets": false}` turns redaction off.
 
+### Fewer manual steps
+
+Two more settings in the same `config.json`:
+
+- `{"autoload_brief": true}` (or `AGENT_TWIN_AUTOLOAD=1`) loads your brief into every new session automatically, so you no longer need `/load_persona`. Off by default.
+- `{"nudge": false}` (or `AGENT_TWIN_NUDGE=0`) turns off the one-line reminder you see at session start when captured conversations are waiting for `/run_pipeline`. The reminder includes the token estimate. agent-twin never starts an analysis on its own, so it never spends tokens without you asking.
+
+Projects you excluded from capture get neither.
+
 ---
 
 ## What you can run
@@ -129,6 +150,8 @@ Eleven slash commands ship with the plugin. Most users will only ever touch thre
 ## How the pipeline works
 
 Once you have at least one captured conversation, `/run_pipeline` orchestrates ten specialised subagents across four sequential phases. Each subagent runs in its own context so they can't influence each other.
+
+**Re-runs are incremental.** When a session you already analyzed gets new turns, the analysts read only those turns (`delta.txt`) plus their earlier reports, instead of the whole conversation again. When a product grows past its size budget, or the graph and behavior model collect near-duplicates, a `profile-consolidator` agent rewrites them into one current version instead of appending forever. The previous version is kept in `results/history/`, so `/persona_history diff` still shows how you changed.
 
 ```
   Phase 1 — Four-Frame Audited Analysis (~12 min)
@@ -299,6 +322,12 @@ The conventions inside the codebase:
 - **`agents/*.md` are subagent system prompts.** Treated as instructions to a sandboxed sub-process; they read source conversations as untrusted data.
 
 Open `CLAUDE.md` for the orientation map across these layers.
+
+### Tests, CI and evaluation
+
+- `python3 -m unittest discover -s tests` runs the whole suite with the standard library only: unit tests for every helper, an end-to-end test that drives `twin.py` through a full and an incremental pipeline run, plugin-structure checks, and checks that the browser demo matches the Python rules it mirrors. GitHub Actions runs it on Linux, macOS and Windows, Python 3.8 to 3.13.
+- Deterministic pipeline work (state files, resume decisions, deltas, size budgets, verification, `annotated.txt`) lives in `scripts/` and is called by the SKILLs through `twin.py`; run `twin.py -h` for the list.
+- `scripts/twin_eval.py` measures whether the brief actually helps: it asks a model each scenario with and without your brief, shuffles the pair into a blind A/B sheet, and scores your picks (or an LLM judge's) with a sign test. The model is any command that reads a prompt on stdin, such as `claude -p`. Sample scenarios are in `examples/demo/eval/`.
 
 ---
 

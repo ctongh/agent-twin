@@ -7,7 +7,7 @@ description: Load the user's behavior brief (behavior_brief.md) into the current
 
 When invoked, read the behavior brief at `$HOME/.claude/agent-twin/personalized/results/profile/behavior_brief.md` and from that point forward let it shape every response in the session.
 
-This skill is invoked **explicitly** — the persona must not auto-load, so the before/after difference is perceptible.
+This skill is the explicit way to load the brief. Users who want it in every session can set `"autoload_brief": true` in `$HOME/.claude/agent-twin/config.json` (or `AGENT_TWIN_AUTOLOAD=1`); the SessionStart hook (`scripts/session_start.py`) then injects the same file at session start and this skill is only needed to reload it mid-session. Auto-load is off by default so the before/after difference stays visible to new users.
 
 ## What this skill reads
 
